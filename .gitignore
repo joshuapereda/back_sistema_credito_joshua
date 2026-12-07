@@ -35,3 +35,6 @@ build/
 images/
 logs/
 *.log
+
+### Secretos ###
+.env
