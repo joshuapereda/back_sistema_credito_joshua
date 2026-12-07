@@ -1,273 +1,236 @@
-# Sistema de Crédito Joshua — Backend (ControlClientes)
+# Sistema de Control de Créditos — Backend
 
-API REST para gestionar **clientes, productos, compras (al contado o a crédito) y pagos/abonos** de un negocio, con usuarios, roles y permisos.
+API REST para que un negocio administre sus **clientes, productos, ventas al contado o a crédito y pagos (abonos)**. Calcula totales y saldos automáticamente y muestra un resumen de lo que queda por cobrar.
 
-| | |
+## Funcionalidades
+
+- Inicio de sesión con **JWT** (access token y refresh token).
+- Gestión de usuarios, roles y permisos.
+- CRUD de clientes, categorías, productos y tipos de compra.
+- Registro de compras con varios productos; el precio se toma siempre de la base de datos.
+- Abonos a compras a crédito, con saldo y estado (`PENDIENTE` / `PAGADO`) actualizados.
+- Listados con paginación, orden y filtros.
+- Subida de fotos de productos y categorías.
+- Dashboard con saldo por cobrar, ventas del mes, cobros del día y productos más vendidos.
+- Manejo centralizado de errores y registro de logs.
+
+## Tecnologías
+
+| Área | Tecnología |
 |---|---|
-| **Lenguaje** | Java 25 |
-| **Framework** | Spring Boot 4.1.0 (Web MVC, Data JPA, Validation, DevTools) |
-| **Base de datos** | PostgreSQL (`control-clientes`) |
-| **ORM** | Hibernate / JPA (`ddl-auto: update`) |
-| **Utilidades** | Lombok |
-| **Build** | Maven (wrapper `mvnw`) |
-| **Puerto** | `9600` |
+| Lenguaje | Java 25 |
+| Framework | Spring Boot 4.1.0 (Web MVC, Data JPA, Validation, Security) |
+| Autenticación | JWT (jjwt 0.13.0), contraseñas con BCrypt |
+| Base de datos | PostgreSQL (17 en Docker) |
+| ORM | Hibernate / JPA |
+| Utilidades | Lombok |
+| Build | Maven (wrapper incluido) |
+| Contenedores | Docker y Docker Compose |
 
-> Para una explicación visual con diagramas, abre [`docs/arquitectura.html`](docs/arquitectura.html) en el navegador.
+## Cómo levantar el proyecto
 
----
+Primero clona el repositorio (botón **Code** de GitHub) y entra en su carpeta.
 
-## 1. Cómo ejecutarlo
+### Opción A: con Docker (recomendada)
 
-### Requisitos
-- JDK 25
-- PostgreSQL corriendo en `localhost:5432`
-- Una base de datos llamada `control-clientes`
-
-```sql
-CREATE DATABASE "control-clientes";
-```
-
-### Configuración
-Archivo: [`src/main/resources/application.yaml`](src/main/resources/application.yaml)
-
-```yaml
-server:
-  port: 9600
-spring:
-  datasource:
-    url: jdbc:postgresql://localhost:5432/control-clientes
-    username: postgres
-    password: admin
-  jpa:
-    hibernate:
-      ddl-auto: update   # Hibernate crea/actualiza las tablas solo
-    show-sql: true       # muestra el SQL en consola
-```
-
-### Arrancar
-
-```bash
-./mvnw spring-boot:run
-```
-
-La API queda disponible en `http://localhost:9600/api/...`. Las tablas se crean automáticamente al iniciar.
-
----
-
-## 2. Arquitectura
-
-Es una **arquitectura en capas** clásica de Spring:
-
-```
-Cliente HTTP (Postman / Frontend)
-        │  JSON
-        ▼
-┌──────────────────┐   @RestController  — recibe la petición, valida con @Valid
-│   controller/    │
-└────────┬─────────┘
-         │  DTO (Create...Dto)
-         ▼
-┌──────────────────┐   @Service — reglas de negocio (totales, saldos, estados)
-│    service/      │   Interfaz I...Service + implementación ...Service
-└────────┬─────────┘
-         │  Entidad
-         ▼
-┌──────────────────┐   JpaRepository — acceso a datos sin escribir SQL
-│   repository/    │
-└────────┬─────────┘
-         ▼
-     PostgreSQL
-```
-
-### Paquetes
-
-| Paquete | Responsabilidad |
-|---|---|
-| `com.codeper.ControlClientes` | Clase principal `ControlClientesApplication` (escanea también el paquete `validator`). |
-| `controller/` | Endpoints REST. Solo delegan al servicio y devuelven `ResponseEntity`. |
-| `service/` | Lógica de negocio. Cada servicio tiene una interfaz (`ICompraService`) y su implementación (`CompraService`). |
-| `repository/` | Interfaces `JpaRepository<Entidad, Integer>` con consultas derivadas (`existsByGmail`, `existsByUsername`, `existsByNombre`, `findByNombre`). |
-| `entity/` | Clases `@Entity` que se mapean a tablas. |
-| `dto/` | Objetos de entrada (`Create...Dto`, con validaciones) y de salida (`...Dto`, con métodos `fromEntity...`). |
-| `validator/` | Anotación propia `@UniqueName` para validar que un nombre/username no esté repetido. |
-
-### Patrón DTO
-- **Entrada** → `CreateXxxDto`: tiene las anotaciones de validación (`@NotNull`, `@NotBlank`, `@Email`, `@Pattern`, `@Positive`, `@UniqueName`) y métodos estáticos `toEntity...()` para convertir a entidad.
-- **Salida** → `XxxDto`: tiene métodos estáticos `fromEntity...()` que aplanan la entidad (por ejemplo, `CompraDto` devuelve el nombre del cliente en vez del objeto completo).
-
-Así nunca se exponen las entidades JPA directamente en el JSON.
-
----
-
-## 3. Modelo de datos
-
-```
-Persona 1──1 Cliente 1──N Compra N──1 TipoCompra
-   │                       │  │
-   1                       │  └──N──1 Usuario N──M Rol N──M Permiso
-   │                       │
-Usuario                    1──N DetalleCompra N──1 Producto N──1 Categoria
-                           │
-                           1──N Pago
-```
-
-| Entidad | Tabla | Campos principales | Relaciones |
-|---|---|---|---|
-| `Persona` | `persona` | nombre, gmail, telefono, direccion | Datos comunes de Cliente y Usuario |
-| `Cliente` | `cliente` | docIdentidad | 1:1 Persona, 1:N Compra |
-| `Usuario` | `usuario` | username, passwprd | 1:1 Persona, N:M Rol (`usuario_rol`) |
-| `Rol` | `roles` | nombre, descripcion | N:M Permiso (`rol_permiso`, EAGER) |
-| `Permiso` | `permisos` | nombre, recurso, accion | N:M Rol |
-| `Categoria` | `categoria` | nombre, descripcion | — |
-| `Producto` | `pproducto` | nombre, foto, precioVenta, precioCompra | N:1 Categoria |
-| `TipoCompra` | `tipo_compra` | nombre (`Contado` / `Credito`), descripcion | — |
-| `Compra` | `compra` | fechaHora, total, saldo, estado | N:1 Cliente, Usuario, TipoCompra; 1:N DetalleCompra (cascade ALL + orphanRemoval) |
-| `DetalleCompra` | `detalle_compra` | cantidad, precioUnitario, subtotal | N:1 Compra, N:1 Producto |
-| `Pago` | `pago` | monto, saldoRestante, fechaHora | N:1 Compra |
-| `EstadoCompra` (enum) | — | `PENDIENTE`, `PAGADO` | Se guarda como texto |
-
-**Persona** es la tabla base: un `Cliente` y un `Usuario` "tienen" una persona (composición 1:1), en lugar de usar herencia.
-
----
-
-## 4. Flujo de negocio (lo más importante)
-
-### 4.1 Registrar una compra — `POST /api/compra`
-
-```json
-{
-  "clienteId": 1,
-  "usuarioId": 1,
-  "tipoCompraId": 2,
-  "detalles": [
-    { "productoId": 3, "cantidad": 2 },
-    { "productoId": 5, "cantidad": 1 }
-  ]
-}
-```
-
-Lo que hace `CompraService.crearCompra()` (en una sola transacción):
-
-1. Busca el usuario, cliente y tipo de compra (si alguno no existe → `EntityNotFoundException`).
-2. Crea la `Compra` con la fecha/hora actual.
-3. Por cada línea de `detalles` (`cargarDetalles`):
-   - busca el producto,
-   - toma su `precioVenta` como `precioUnitario`,
-   - `subtotal = precioVenta × cantidad`,
-   - lo suma al `total`.
-4. Según el tipo de compra:
-   - **Crédito** → `saldo = total`, `estado = PENDIENTE`.
-   - **Contado** (cualquier otro) → `saldo = 0`, `estado = PAGADO`.
-5. Guarda la compra; los detalles se guardan solos por el `cascade = ALL`.
-
-> El precio **no** lo manda el cliente: siempre se toma del producto en la base de datos.
-
-### 4.2 Registrar un pago/abono — `POST /api/pago`
-
-```json
-{ "compraId": 10, "monto": 50.00 }
-```
-
-`PagoService.crearPago()`:
-
-1. Busca la compra.
-2. Si ya está `PAGADO` → error *"Esta compra ya está pagada."*
-3. `saldoRestante = saldo − monto`. Si queda negativo → error *"El monto del pago excede el saldo"*.
-4. Guarda el `Pago` con su `saldoRestante` y actualiza el `saldo` de la compra.
-5. Si el saldo llega a `0` → la compra pasa a `PAGADO`.
-
-### 4.3 Validación `@UniqueName`
-
-```java
-@UniqueName(fieldName = "nombre")    // en CreateClienteDto
-@UniqueName(fieldName = "username")  // en CreateUsuarioDto
-```
-
-`@UniqueName` → `UniqueNameValidator` → `IUniqueNameCheker` (`UniqueNameCheker`) consulta el repositorio correspondiente (`existsByNombre` / `existsByUsername`). Si ya existe, la petición se rechaza con *"El valor de 'x' ya fue registrado"*.
-
----
-
-## 5. Endpoints
-
-Todos siguen el mismo CRUD: `GET` (listar), `GET /{id}`, `POST`, `PUT /{id}`, `DELETE /{id}`.
-
-| Recurso | Ruta base |
-|---|---|
-| Categorías | `/api/categorias` |
-| Productos | `/api/productos` |
-| Clientes | `/api/clientes` |
-| Usuarios | `/api/usuarios` |
-| Roles | `/api/roles` |
-| Permisos | `/api/permisos` |
-| Tipos de compra | `/api/tipoCompras` |
-| Compras | `/api/compra` |
-| Pagos | `/api/pago` |
-
-### Orden recomendado para probar desde cero
-1. `POST /api/categorias` → `POST /api/productos`
-2. `POST /api/tipoCompras` → crear `Contado` y `Credito`
-3. `POST /api/permisos` → `POST /api/roles` → `POST /api/usuarios`
-4. `POST /api/clientes`
-5. `POST /api/compra` (con tipo Crédito)
-6. `POST /api/pago` varias veces hasta saldar → la compra queda `PAGADO`
-
----
-
-## 6. Observaciones y pendientes detectados
-
-Cosas que vi revisando el código y que conviene corregir (convertidas en historias de usuario en [`docs/historias-usuario.md`](docs/historias-usuario.md)):
-
-- **Sin manejador global de errores**: no hay `@RestControllerAdvice`, así que las `RuntimeException` / `EntityNotFoundException` salen como **500** en lugar de 404/400.
-- **Crédito vs. Contado inconsistente**: `crearCompra` compara con `"Credito"` y `calcularSaldo` (usado al actualizar) compara con `"CONTADO"`. Si el tipo tiene otro nombre (p. ej. "Crédito" con tilde) se comporta distinto al crear y al actualizar. Además `actualizarCompra` no recalcula el `estado`.
-- **`PagoService.actualizarPago`** busca la compra con `actualizarPagoDto.getId()` (el id del pago) en vez del id de la compra, y no recalcula saldos.
-- **`crearPago` sin `@Transactional`**: guarda el pago y la compra por separado; si falla el segundo, quedan inconsistentes.
-- **Eliminar una compra con pagos** fallará por la llave foránea de `pago.compra_id`.
-- **`actualizarCliente`** lanza "correo ya en uso" aunque el correo sea el mismo del cliente que se está editando.
-- **Seguridad**: la contraseña se guarda en texto plano (campo `passwprd`, con typo) y no hay Spring Security; roles y permisos se guardan pero aún no se aplican.
-- **Typos de nombres**: tabla `pproducto`, campo `passwprd`, clase `UniqueNameCheker`.
-- El código antiguo comentado en `CompraService` se puede borrar (ya está en el historial de git).
-
----
-
-## 7. Estructura del proyecto
-
-```
-src/main/java/
-├── com/codeper/ControlClientes/
-│   ├── ControlClientesApplication.java
-│   ├── controller/   (9 controladores REST)
-│   ├── dto/          (Create...Dto de entrada y ...Dto de salida)
-│   ├── entity/       (12 entidades + enum EstadoCompra)
-│   ├── repository/   (10 JpaRepository)
-│   └── service/      (interfaces I...Service + implementaciones)
-└── validator/
-    ├── UniqueName.java            (anotación)
-    ├── UniqueNameValidator.java   (lógica de validación)
-    ├── spec/IUniqueNameCheker.java
-    └── impl/UniqueNameCheker.java
-src/main/resources/application.yaml
-```
-
----
-
-## Ejecutar con Docker
-
-Requisito: Docker Desktop (incluye Docker Compose). No hace falta tener Java ni PostgreSQL instalados.
+Solo necesitas [Docker Desktop](https://www.docker.com/products/docker-desktop/).
 
 ```bash
 docker compose up -d --build
 ```
 
-- **backend** → `http://localhost:9600` (se compila dentro de Docker con Java 25)
-- **db** → PostgreSQL 17, expuesto en `localhost:5433` (usuario `postgres`, clave `admin`, BD `control-clientes`). Se usa el 5433 para no chocar con un PostgreSQL local.
-- Los datos de la BD se guardan en el volumen `pgdata`, y los logs en `./logs`.
-
-Comandos útiles:
+| Servicio | Dirección |
+|---|---|
+| API | `http://localhost:9600` |
+| PostgreSQL | `localhost:5433` (base `control-clientes`) |
 
 ```bash
-docker compose logs -f backend   # ver logs del backend
-docker compose down              # detener (conserva los datos)
-docker compose down -v           # detener y borrar la BD
+docker compose logs -f backend   # ver logs
+docker compose down              # detener y conservar los datos
+docker compose down -v           # detener y borrar la base de datos
 ```
 
-Dentro de Docker la conexión a la BD se sobrescribe con variables de entorno (`SPRING_DATASOURCE_URL`, etc.) en `docker-compose.yml`; `application.yaml` no se modifica.
+> Las fotos subidas se guardan dentro del contenedor y se pierden si este se vuelve a crear.
+
+### Opción B: en local
+
+Requisitos: **JDK 25** y **PostgreSQL** en `localhost:5432`.
+
+1. Crea la base de datos:
+
+```sql
+CREATE DATABASE "control-clientes";
+```
+
+2. Revisa el usuario y la contraseña de PostgreSQL en `src/main/resources/application.yaml`.
+
+3. Arranca la aplicación:
+
+```bash
+./mvnw spring-boot:run
+```
+
+En Windows:
+
+```bash
+mvnw.cmd spring-boot:run
+```
+
+Las tablas se crean automáticamente al iniciar.
+
+## Configuración
+
+Archivo: `src/main/resources/application.yaml`
+
+| Propiedad | Descripción | Valor por defecto |
+|---|---|---|
+| `server.port` | Puerto de la API | `9600` |
+| `spring.datasource.*` | Conexión a PostgreSQL | base `control-clientes` |
+| `application.jwt.secret-key` | Clave para firmar los tokens | de desarrollo |
+| `application.jwt.access-token-expiration` | Duración del access token | 15 minutos |
+| `application.jwt.refresh-token-expiration` | Duración del refresh token | 7 días |
+| `storage.location` | Carpeta de las fotos | `images` |
+
+Cualquier propiedad se puede reemplazar con variables de entorno, por ejemplo `SPRING_DATASOURCE_PASSWORD` o `APPLICATION_JWT_SECRETKEY`. **En producción cambia la clave JWT y las contraseñas.**
+
+## Autenticación
+
+En el primer arranque se crea un usuario administrador **solo para desarrollo**:
+
+```http
+POST http://localhost:9600/api/auth/login
+Content-Type: application/json
+
+{ "username": "Admin2026@gmail.com", "password": "Admin2026" }
+```
+
+El `username` del login es el **correo**. La respuesta incluye `accesToken` y `refreshToken`. Envía el access token en las demás peticiones:
+
+```http
+Authorization: Bearer <accesToken>
+```
+
+Para renovar los tokens usa `POST /api/auth/refresh-token` con la cabecera `authenticate: Bearer <refreshToken>`.
+
+Son públicas las rutas `/api/auth/**` y `GET /api/files/{nombre}`. El resto requiere token.
+
+## Endpoints
+
+| Recurso | Ruta base | Paginación |
+|---|---|---|
+| Categorías | `/api/categorias` | Sí |
+| Productos | `/api/productos` | Sí |
+| Clientes | `/api/clientes` | Sí |
+| Usuarios | `/api/usuarios` | Sí |
+| Roles | `/api/roles` | Sí |
+| Permisos | `/api/permisos` | Sí |
+| Tipos de compra | `/api/tipoCompras` | No |
+| Compras | `/api/compra` | Sí |
+| Pagos | `/api/pago` | Sí |
+
+Cada recurso ofrece `GET`, `GET /{id}`, `POST`, `PUT /{id}` y `DELETE /{id}`. Categorías y productos reciben `multipart/form-data` (para la foto); los demás reciben JSON.
+
+| Otras rutas | Descripción |
+|---|---|
+| `GET /api/dashboard/resumen` | Indicadores del negocio |
+| `GET /api/files/{nombre}` | Ver una foto subida |
+
+### Paginación
+
+`POST {ruta base}/pagination`
+
+```json
+{
+  "pageNumber": 0,
+  "pageSize": 10,
+  "sortField": "id",
+  "sortOrder": "desc",
+  "filterValue": ""
+}
+```
+
+## Ejemplo de uso
+
+Después de iniciar sesión:
+
+**1. Crear una categoría** — `POST /api/categorias` (`form-data`): `nombre`, `descripcion`, `foto` (opcional).
+
+**2. Crear un producto** — `POST /api/productos` (`form-data`): `nombre`, `precioVenta`, `precioCompra`, `categoriaId`, `foto` (opcional).
+
+**3. Crear un tipo de compra** — `POST /api/tipoCompras`
+
+```json
+{ "nombre": "Credito", "descripcion": "Venta a crédito", "esCredito": true }
+```
+
+**4. Registrar un cliente** — `POST /api/clientes`
+
+```json
+{
+  "nombre": "Juan Perez",
+  "gmail": "juan@example.com",
+  "telefono": "987654321",
+  "direccion": "Lima",
+  "docIdentidad": "12345678"
+}
+```
+
+**5. Registrar una compra** — `POST /api/compra` (usa los ids creados)
+
+```json
+{
+  "clienteId": 2,
+  "usuarioId": 1,
+  "tipoCompraId": 1,
+  "detalles": [{ "productoId": 1, "cantidad": 2 }]
+}
+```
+
+**6. Registrar un abono** — `POST /api/pago`
+
+```json
+{ "compraId": 1, "monto": 50.00 }
+```
+
+## Reglas de negocio
+
+- En una compra a **crédito** el saldo inicial es el total y queda `PENDIENTE`; al **contado** queda `PAGADO`.
+- Un pago debe ser mayor a cero y no puede superar el saldo.
+- Al editar o eliminar un pago se recalculan los saldos.
+- No se puede eliminar un cliente que tiene compras registradas.
+
+## Arquitectura
+
+```
+Cliente HTTP → Filtro JWT → controller → service → repository → PostgreSQL
+```
+
+```
+src/main/java/
+├── com/codeper/ControlClientes/
+│   ├── auth/         login y JWT
+│   ├── config/       seguridad y CORS
+│   ├── controller/   endpoints REST
+│   ├── service/      reglas de negocio
+│   ├── repository/   acceso a datos y filtros
+│   ├── entity/       tablas
+│   ├── dto/          datos de entrada y salida
+│   ├── exception/    manejo de errores
+│   └── util/         datos iniciales
+└── validator/        validación @UniqueName
+```
+
+Más detalle en [`docs/arquitectura.html`](docs/arquitectura.html) y [`docs/historias-usuario.md`](docs/historias-usuario.md).
+
+## Pruebas
+
+```bash
+./mvnw test
+```
+
+Algunas pruebas pueden requerir PostgreSQL en ejecución.
+
+## Limitaciones conocidas
+
+- Las contraseñas de usuarios creados o editados por `/api/usuarios` se guardan sin cifrar y se cifran recién al reiniciar la aplicación; hasta entonces esos usuarios no pueden iniciar sesión.
+- Los roles y permisos se guardan, pero las rutas de la API solo exigen estar autenticado.
