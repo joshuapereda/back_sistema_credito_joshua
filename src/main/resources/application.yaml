@@ -4,7 +4,7 @@ server:
     tomcat:
         max-swallow-size: 20MB
         max-http-form-post-size: 20MB
-spring:
+spring: 
     config:
         # lee las claves del archivo .env (no se sube a Git)
         import: optional:file:.env[.properties]
@@ -17,10 +17,14 @@ spring:
         # URL DE CONEXIÓN A LA BASE DE DATOS
         # control-clientes - NOMBRE DE LA BASE DE DATOS
         url: jdbc:postgresql://localhost:5432/control-clientes
-        # USUARIO Y CONTRASEÑA (se definen en .env)
+        # USUARIO Y CONTRASEÑA
         username: ${DB_USERNAME:postgres}
         password: ${DB_PASSWORD}
     jpa:
+        # DDL-AUTO CONFIGURADO EN CREATE-DROP PARA CREAR Y 
+        # ELIMINAR LAS TABLAS EN CADA EJECUCIÓN
+        #ddl-auto: create-drop
+
         hibernate:
            ddl-auto: update
         show-sql: true
@@ -29,29 +33,38 @@ spring:
             max-file-size: 20MB
             max-request-size: 20MB
 
-#Configuracion de logs
+#Anadir configuracion para trabajar con Loggs
 logging:
     level:
         root: INFO
+        #como esta creado nuestro proyecto
         com.codeper.ControlClientes: DEBUG
         org.springframework.web: WARN
         org.hibernate: WARN
+    #Configurar archivo para guardar nuestros logs
     file:
+        #dura de donde va estar el archivo
         name: logs/control-cliente.log
     logback:
         rollingpolicy:
             file-name-pattern: logs/control-cliente-%d{yyyy-MM-dd}.%i.log
+            #indicar cada cuantos dias va eliminar el historial de los loggs guardados
             max-history: 30
+            #tamaño maximo de archivo
             max-file-size: 10MB
+            #el total de logs que no pase de 1 GB
             total-size-cap: 1GB
 
+    #para usar el refresh token      
 application:
     jwt:
-        #clave secreta (Base64, se define en .env)
+        #clave secreta (Base64, mínimo 32 bytes)
         secret-key: ${JWT_SECRET}
+        #cada cuanto tiempo va crear el acces token
         access-token-expiration: 900000 #15 minutos en milisegundos
         refresh-token-expiration: 604800000 #7 dias en milisegundos
 
-#carpeta donde se guardan los archivos
+    #definir el path de la carpeta donde se guardaran los archivos
 storage:
+    # relativa a la carpeta del proyecto: si lo mueves, sigue funcionando
     location: images
