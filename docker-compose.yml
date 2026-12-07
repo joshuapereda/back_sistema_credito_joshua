@@ -5,7 +5,7 @@ services:
     environment:
       POSTGRES_DB: control-clientes
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: admin
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
     ports:
       - "5433:5432"   # 5433 en tu PC para no chocar con un PostgreSQL local
     volumes:
@@ -26,7 +26,8 @@ services:
       # Dentro de Docker la BD se llama "db", no "localhost"
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/control-clientes
       SPRING_DATASOURCE_USERNAME: postgres
-      SPRING_DATASOURCE_PASSWORD: admin
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
     ports:
       - "9600:9600"
     volumes:
