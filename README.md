@@ -31,6 +31,8 @@ API REST para que un negocio administre sus **clientes, productos, ventas al con
 
 Primero clona el repositorio (botón **Code** de GitHub) y entra en su carpeta.
 
+Antes de arrancar, copia `.env.example` como `.env` y completa `DB_PASSWORD` y `JWT_SECRET`.
+
 ### Opción A: con Docker (recomendada)
 
 Solo necesitas [Docker Desktop](https://www.docker.com/products/docker-desktop/).
@@ -62,7 +64,7 @@ Requisitos: **JDK 25** y **PostgreSQL** en `localhost:5432`.
 CREATE DATABASE "control-clientes";
 ```
 
-2. Revisa el usuario y la contraseña de PostgreSQL en `src/main/resources/application.yaml`.
+2. Pon en `.env` el usuario y la contraseña de tu PostgreSQL.
 
 3. Arranca la aplicación:
 
@@ -86,12 +88,12 @@ Archivo: `src/main/resources/application.yaml`
 |---|---|---|
 | `server.port` | Puerto de la API | `9600` |
 | `spring.datasource.*` | Conexión a PostgreSQL | base `control-clientes` |
-| `application.jwt.secret-key` | Clave para firmar los tokens | de desarrollo |
+| `application.jwt.secret-key` | Clave para firmar los tokens | variable `JWT_SECRET` |
 | `application.jwt.access-token-expiration` | Duración del access token | 15 minutos |
 | `application.jwt.refresh-token-expiration` | Duración del refresh token | 7 días |
 | `storage.location` | Carpeta de las fotos | `images` |
 
-Cualquier propiedad se puede reemplazar con variables de entorno, por ejemplo `SPRING_DATASOURCE_PASSWORD` o `APPLICATION_JWT_SECRETKEY`. **En producción cambia la clave JWT y las contraseñas.**
+Las claves se leen del archivo `.env` o de variables de entorno (`DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET`). **No subas `.env` al repositorio.**
 
 ## Autenticación
 
